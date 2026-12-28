@@ -1,0 +1,29 @@
+{
+  "name": "ravi-raj-portfolio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "setup": "npm install && npm install --prefix client",
+    "dev": "concurrently -k \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "node --watch-path=server server/index.js",
+    "dev:client": "npm run dev --prefix client",
+    "build": "npm run build --prefix client",
+    "start": "node server/index.js",
+    "test": "node --test server/*.test.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "mongodb": "^8.0.0",
+    "multer": "^2.5.0",
+    "nodemailer": "^11.4.1"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

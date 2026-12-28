@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --color-bg: #05080a;
+  --color-card: #0c1214;
+  --color-line: #1d282b;
+  --color-fg: #e6ecea;
+  --color-muted: #94a6a1;
+  --color-accent: var(--accent);
+}
+
+:root { --accent: #22c55e; color-scheme: dark; }
+html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
+body { @apply bg-bg text-fg font-sans antialiased; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button:not(:disabled), label.btn, label.btn-ghost { cursor: pointer; }
+
+@layer components {
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent px-5 text-sm font-semibold text-black transition hover:brightness-110 disabled:opacity-50; }
+  .btn-ghost { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line px-4 text-sm font-medium transition-colors hover:border-accent disabled:opacity-40; }
+  .card { @apply rounded-2xl border border-line bg-card p-6; }
+  .field { @apply w-full min-h-11 rounded-lg border border-line bg-bg px-3 py-2 text-base focus:border-accent; }
+}
+
+.grid-bg {
+  background-image: linear-gradient(var(--color-line) 1px, transparent 1px), linear-gradient(90deg, var(--color-line) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(70% 60% at 50% 20%, black, transparent);
+  opacity: .5;
+}
+
+.caret { animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.glow {
+  top: -6rem; left: 10%; width: min(36rem, 80%); height: 24rem; border-radius: 50%;
+  background: var(--accent); opacity: .1; filter: blur(90px); pointer-events: none;
+}
+
+/* Text of a write-up */
+.prose-post { @apply text-base leading-8 break-words; }
+.prose-post :is(h1, h2, h3) { @apply mt-8 mb-3 text-xl font-bold; }
+.prose-post :is(p, ul, ol, pre, blockquote) { @apply mb-4; }
+.prose-post ul { @apply list-disc pl-6; }
+.prose-post ol { @apply list-decimal pl-6; }
+.prose-post a { @apply text-accent underline; }
+.prose-post img { @apply rounded-xl; }
+.prose-post blockquote { @apply border-l-4 border-accent pl-4 text-muted; }
+.prose-post code { @apply rounded bg-card px-1.5 py-0.5 font-mono text-sm; }
+.prose-post pre { @apply overflow-x-auto rounded-xl border border-line bg-card p-4; }
+.prose-post pre code { @apply p-0; }
+
+/* Portrait frame: the cut-out photo sits on a glow in the accent colour. */
+.portrait {
+  position: relative; isolation: isolate; overflow: hidden; border: 1px solid var(--color-line); border-radius: 2rem;
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--accent) 35%, transparent), transparent 70%), var(--color-card);
+}
+.portrait::before {
+  content: ""; position: absolute; inset: 9% 9% auto; aspect-ratio: 1; border-radius: 50%; z-index: -1;
+  border: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.animated .portrait { animation: float 7s ease-in-out infinite; }
+.animated .portrait::before { animation: spin 40s linear infinite; }
+@keyframes float { 50% { translate: 0 -10px; } }
+
+/* Only when animations are switched on. "translate" leaves "transform" free for GSAP. */
+.animated .glow { animation: drift 14s ease-in-out infinite alternate; }
+.animated .grid-bg { animation: pan 8s linear infinite; }
+.animated .card { position: relative; isolation: isolate; transition: translate .2s ease-out, border-color .2s; }
+.animated .card::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; opacity: 0; transition: opacity .2s;
+  background: radial-gradient(240px circle at var(--x, 50%) var(--y, 50%), color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%);
+}
+.animated .heading::after {
+  content: ""; display: block; width: 3rem; height: 3px; margin-top: .75rem; background: var(--accent);
+}
+@media (hover: hover) {
+  .animated .card:hover { translate: 0 -4px; border-color: var(--accent); }
+  .animated .card:hover::before { opacity: 1; }
+  .animated :is(.btn, .btn-ghost):hover { translate: 0 -2px; }
+}
+.animated :is(.btn, .btn-ghost):active { scale: .97; }
+
+@keyframes drift { to { translate: 40% 30%; scale: 1.2; } }
+@keyframes pan { to { background-position: 0 48px, 48px 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .caret { animation: none; }
+}
