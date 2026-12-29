@@ -27,6 +27,7 @@ export function createApp({ store, password, secret, production = false, smtp, d
   app.get('/uploads/:name', async (req, res) => {
     const file = await store.getFile(req.params.name);
     if (!file) return res.status(404).end();
+    cdnCache(res, 's-maxage=31536000'); // upload names never get new contents
     res.set('cache-control', 'public, max-age=604800').type(mime[file.type] ?? 'application/octet-stream');
     res.send(Buffer.from(file.data.buffer));
   });
@@ -47,7 +48,15 @@ export function createApp({ store, password, secret, production = false, smtp, d
       keyGenerator: (req) => ipKeyGenerator(clientIp(req) || '0.0.0.0'),
     });
 
-  app.get('/api/content', async (_req, res) => res.json(publicContent(await store.getContent())));
+  // Netlify's CDN answers from its copy at once and refreshes it in the background,
+  // so visitors do not wait for a sleeping function. Other hosts ignore this header.
+  const cdnCache = (res, value) => res.set('netlify-cdn-cache-control', `public, durable, ${value}`);
+
+  app.get('/api/content', async (_req, res) => {
+    const content = publicContent(await store.getContent());
+    cdnCache(res, 's-maxage=60, stale-while-revalidate=604800');
+    res.json(content);
+  });
   app.get('/api/posts/:slug', async (req, res) => {
     const { posts, profile, appearance } = await store.getContent();
     const post = posts.find((x) => x.slug === req.params.slug && (x.published || auth.isValid(req)));

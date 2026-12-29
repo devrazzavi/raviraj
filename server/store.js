@@ -17,14 +17,17 @@ export async function createStore({ uri, dbName, legacyDir, seedDir }) {
   const files = db.collection('files');
   const limits = db.collection('limits');
   // Old counters delete themselves. Not every MongoDB-compatible server supports this.
-  await limits.createIndex({ resetAt: 1 }, { expireAfterSeconds: 0 }).catch(() => {});
+  const indexed = limits.createIndex({ resetAt: 1 }, { expireAfterSeconds: 0 }).catch(() => {});
 
   const saveFile = (name, data) =>
     files.updateOne({ _id: name }, { $setOnInsert: { data: new Binary(data), type: detectType(data) } }, { upsert: true });
 
   // Photos that ship with the site.
   if (seedDir && fs.existsSync(seedDir)) {
-    for (const name of fs.readdirSync(seedDir)) await saveFile(name, fs.readFileSync(path.join(seedDir, name)));
+    // Only send a photo to the database if it is not there yet.
+    for (const name of fs.readdirSync(seedDir)) {
+      if (!(await files.countDocuments({ _id: name }))) await saveFile(name, fs.readFileSync(path.join(seedDir, name)));
+    }
   }
 
   // First run only: bring over anything saved by the earlier file-based version.
@@ -66,6 +69,8 @@ export async function createStore({ uri, dbName, legacyDir, seedDir }) {
       resetKey: (key) => limits.deleteOne({ _id: id(key) }),
     };
   }
+
+  await indexed;
 
   return {
     rateStore,

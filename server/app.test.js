@@ -107,3 +107,9 @@ test('repeated wrong passwords are blocked', async () => {
   for (let i = 0; i < 11; i += 1) status = (await call('/api/login', { method: 'POST', body: { password: 'nope' } })).status;
   assert.equal(status, 429);
 });
+
+test('public content and uploads can be cached by the CDN, private data cannot', async () => {
+  assert.match((await call('/api/content')).headers.get('netlify-cdn-cache-control'), /stale-while-revalidate/);
+  assert.match((await call('/uploads/ravi-raj.webp')).headers.get('netlify-cdn-cache-control'), /s-maxage/);
+  assert.equal((await call('/api/admin/content', { cookie })).headers.get('netlify-cdn-cache-control'), null);
+});
