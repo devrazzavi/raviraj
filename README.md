@@ -39,15 +39,31 @@ If you used the earlier version, anything saved in the `data/` folder is copied 
 Fill the `SMTP_*` values in `.env`. For Gmail: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`,
 your address as `SMTP_USER`, and an app password as `SMTP_PASS`.
 
-## Putting it online
+## Deploy on Netlify
+The React site is served as static files. The Node.js API runs as a Netlify Function
+(`netlify/functions/api.mjs`). Data and uploads live in MongoDB Atlas.
+
+1. In Netlify, import this GitHub repository. Build settings come from `netlify.toml`.
+2. Under **Project configuration → Environment variables**, add:
+
+   | Name | Value |
+   |------|-------|
+   | `MONGODB_URI` | Atlas connection string, with the database name (`/portfolio`) |
+   | `ADMIN_PASSWORD` | 10 characters or more |
+   | `SESSION_SECRET` | output of `openssl rand -hex 32` |
+   | `SMTP_*`, `NOTIFY_TO` | optional, for email alerts |
+
+3. In Atlas, under **Network Access**, allow `0.0.0.0/0`, because Netlify has no fixed IP address.
+   Use a long, unique database password.
+4. Deploy. After changing a variable, deploy again.
+
+Uploads are limited to 4 MB on any host.
+
+## Other Node.js hosts
 ```bash
 npm run setup && npm run build
 NODE_ENV=production npm start
 ```
-- Set `ADMIN_PASSWORD`, `SESSION_SECRET` and `MONGODB_URI` on the host. A cloud database such as Atlas works well.
-- Uploads are stored in MongoDB, so the host does not need a persistent disk.
-- Serve over HTTPS; the sign-in cookie requires it in production. GitHub Pages cannot run this.
-- The server trusts one proxy in front of it in production.
 
 ## Back up
 Back up the MongoDB database (`mongodump`, or Atlas backups). Never commit `.env`.

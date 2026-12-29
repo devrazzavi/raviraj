@@ -21,7 +21,8 @@
     "helmet": "^9.0.0",
     "mongodb": "^8.0.0",
     "multer": "^2.5.0",
-    "nodemailer": "^11.4.1"
+    "nodemailer": "^11.4.1",
+    "serverless-http": "^4.0.0"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"

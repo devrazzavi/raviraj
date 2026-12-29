@@ -21,6 +21,7 @@ try {
     uri: env.MONGODB_URI || 'mongodb://127.0.0.1:27017/portfolio',
     dbName: env.MONGODB_DB,
     legacyDir: path.resolve(root, env.DATA_DIR || 'data'),
+    seedDir: path.join(root, 'server', 'seed'),
   });
 } catch (err) {
   console.error(`Could not connect to MongoDB. Is it running, and is MONGODB_URI right?\n${err.message}`);
