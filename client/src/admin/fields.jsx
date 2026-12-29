@@ -11,6 +11,7 @@ export function Field({ label, type = 'text', value, onChange, hint, options }) 
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    if (file.size > 4 * 1024 * 1024) return setError('The file is larger than 4 MB.');
     const body = new FormData();
     body.append('file', file);
     setBusy(true);

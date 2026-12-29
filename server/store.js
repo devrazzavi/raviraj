@@ -7,7 +7,7 @@ import { cleanContent, detectType } from './validate.js';
 const readJson = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null);
 
 // Content, messages and uploaded files all live in MongoDB, so one database backup covers everything.
-export async function createStore({ uri, dbName, legacyDir }) {
+export async function createStore({ uri, dbName, legacyDir, seedDir }) {
   const client = new MongoClient(uri, { serverSelectionTimeoutMS: 8000 });
   await client.connect();
   const db = client.db(dbName || undefined);
@@ -15,13 +15,17 @@ export async function createStore({ uri, dbName, legacyDir }) {
   const history = db.collection('history');
   const messages = db.collection('messages');
   const files = db.collection('files');
+  const limits = db.collection('limits');
+  // Old counters delete themselves. Not every MongoDB-compatible server supports this.
+  await limits.createIndex({ resetAt: 1 }, { expireAfterSeconds: 0 }).catch(() => {});
 
   const saveFile = (name, data) =>
     files.updateOne({ _id: name }, { $setOnInsert: { data: new Binary(data), type: detectType(data) } }, { upsert: true });
 
   // Photos that ship with the site.
-  const seed = path.join(import.meta.dirname, 'seed');
-  for (const name of fs.readdirSync(seed)) await saveFile(name, fs.readFileSync(path.join(seed, name)));
+  if (seedDir && fs.existsSync(seedDir)) {
+    for (const name of fs.readdirSync(seedDir)) await saveFile(name, fs.readFileSync(path.join(seedDir, name)));
+  }
 
   // First run only: bring over anything saved by the earlier file-based version.
   if (!(await content.findOne({ _id: 'site' }))) {
@@ -38,7 +42,33 @@ export async function createStore({ uri, dbName, legacyDir }) {
     await content.updateOne({ _id: 'site' }, { $setOnInsert: { value: first } }, { upsert: true });
   }
 
+  // Attempt counters kept in the database, so every server instance sees the same numbers.
+  function rateStore(prefix) {
+    let windowMs = 60_000;
+    const id = (key) => `${prefix}:${key}`;
+    const bump = (key) =>
+      limits.findOneAndUpdate(
+        { _id: id(key) },
+        { $inc: { hits: 1 }, $setOnInsert: { resetAt: new Date(Date.now() + windowMs) } },
+        { upsert: true, returnDocument: 'after' },
+      );
+    return {
+      localKeys: false,
+      prefix,
+      init: (options) => { windowMs = options.windowMs; },
+      async increment(key) {
+        await limits.deleteOne({ _id: id(key), resetAt: { $lte: new Date() } });
+        // Two first requests can collide while creating the counter: try once more.
+        const doc = await bump(key).catch((err) => { if (err.code === 11000) return bump(key); throw err; });
+        return { totalHits: doc.hits, resetTime: doc.resetAt };
+      },
+      decrement: (key) => limits.updateOne({ _id: id(key) }, { $inc: { hits: -1 } }),
+      resetKey: (key) => limits.deleteOne({ _id: id(key) }),
+    };
+  }
+
   return {
+    rateStore,
     close: () => client.close(),
     getContent: async () => cleanContent((await content.findOne({ _id: 'site' }))?.value ?? defaultContent),
     async saveContent(value) {

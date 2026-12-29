@@ -4,12 +4,12 @@ import path from 'node:path';
 import express from 'express';
 import helmet from 'helmet';
 import multer from 'multer';
-import { rateLimit } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import nodemailer from 'nodemailer';
 import { createAuth } from './auth.js';
 import { cleanContent, detectType, isEmail, publicContent } from './validate.js';
 
-export function createApp({ store, password, secret, production = false, smtp, distDir }) {
+export function createApp({ store, password, secret, production = false, smtp, distDir, clientIp = (req) => req.ip }) {
   const app = express();
   const auth = createAuth({ password, secret, secure: production });
   if (production) app.set('trust proxy', 1);
@@ -39,10 +39,12 @@ export function createApp({ store, password, secret, production = false, smtp, d
     next();
   });
 
-  const limit = (max, minutes, extra = {}) =>
+  const limit = (name, max, minutes) =>
     rateLimit({
       windowMs: minutes * 60_000, limit: max, standardHeaders: 'draft-8', legacyHeaders: false,
-      message: { error: 'Too many attempts. Try again later.' }, ...extra,
+      message: { error: 'Too many attempts. Try again later.' },
+      store: store.rateStore(name),
+      keyGenerator: (req) => ipKeyGenerator(clientIp(req) || '0.0.0.0'),
     });
 
   app.get('/api/content', async (_req, res) => res.json(publicContent(await store.getContent())));
@@ -57,10 +59,11 @@ export function createApp({ store, password, secret, production = false, smtp, d
     ? nodemailer.createTransport({
         host: smtp.host, port: smtp.port, secure: smtp.port === 465,
         auth: { user: smtp.user, pass: smtp.pass },
+        connectionTimeout: 4000, greetingTimeout: 4000, socketTimeout: 5000,
       })
     : null;
 
-  app.post('/api/contact', limit(5, 60), async (req, res) => {
+  app.post('/api/contact', limit('contact', 5, 60), async (req, res) => {
     const { name, email, message, website } = req.body ?? {};
     if (website) return res.json({ ok: true }); // hidden field: only bots fill it
     const errors = {};
@@ -78,18 +81,19 @@ export function createApp({ store, password, secret, production = false, smtp, d
       read: false,
     };
     await store.addMessage(entry);
-    res.json({ ok: true });
 
+    // Send before replying: a serverless function stops once it has answered.
     // The message is already saved, so a mail problem never loses it.
-    mailer?.sendMail({
+    await mailer?.sendMail({
       from: smtp.user, to: smtp.to || smtp.user, replyTo: entry.email,
       subject: `Portfolio message from ${entry.name.replace(/[\r\n]+/g, ' ')}`,
       text: `${entry.message}\n\n${entry.name} <${entry.email}>`,
     }).catch((err) => console.error('Email notification failed:', err.message));
+    res.json({ ok: true });
   });
 
   app.get('/api/session', (req, res) => res.json({ signedIn: auth.isValid(req) }));
-  app.post('/api/login', limit(5, 15, { skipSuccessfulRequests: true }), (req, res) => {
+  app.post('/api/login', limit('login', 10, 15), (req, res) => {
     if (!auth.check(req.body?.password)) return res.status(401).json({ error: 'Wrong password.' });
     auth.start(res);
     res.json({ ok: true });
@@ -106,7 +110,7 @@ export function createApp({ store, password, secret, production = false, smtp, d
     res.json(content);
   });
 
-  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024, files: 1 } });
   admin.post('/upload', upload.single('file'), async (req, res) => {
     const type = req.file && detectType(req.file.buffer);
     if (!type) return res.status(400).json({ error: 'Upload a PNG, JPG, WebP, GIF or PDF file.' });
@@ -154,6 +158,7 @@ export function createApp({ store, password, secret, production = false, smtp, d
 
   app.use((err, _req, res, _next) => {
     const status = err instanceof multer.MulterError ? 400 : err.status ?? 500;
+    if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'The file is larger than 4 MB.' });
     if (status === 500) console.error(err);
     res.status(status).json({ error: status === 500 ? 'Something went wrong.' : err.message });
   });

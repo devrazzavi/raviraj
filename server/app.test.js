@@ -8,7 +8,7 @@ import { createStore } from './store.js';
 // Needs a running MongoDB. A throwaway database is created and dropped.
 const uri = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017';
 const dbName = `portfolio_test_${crypto.randomBytes(4).toString('hex')}`;
-const store = await createStore({ uri, dbName });
+const store = await createStore({ uri, dbName, seedDir: 'server/seed' });
 const password = crypto.randomBytes(12).toString('hex');
 const server = createApp({ store, password, secret: 'test' }).listen(0);
 after(async () => {
@@ -100,4 +100,10 @@ test('uploaded files and section order are kept in the database', async () => {
   assert.equal(saved.order[0], 'contact');
   assert.equal(saved.order.includes('nonsense'), false);
   assert.equal(saved.order.length, 11);
+});
+
+test('repeated wrong passwords are blocked', async () => {
+  let status;
+  for (let i = 0; i < 11; i += 1) status = (await call('/api/login', { method: 'POST', body: { password: 'nope' } })).status;
+  assert.equal(status, 429);
 });
