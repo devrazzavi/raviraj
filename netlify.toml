@@ -1,0 +1,10 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  # The site is the Vite app in client/, which has its own package.json and lockfile.
+  # Netlify only installs the root dependencies, so install the client's here.
+  command = "npm ci --prefix client && npm run build"
+  publish = "client/dist"
+
+[build.environment]
+  NODE_VERSION = "24"
